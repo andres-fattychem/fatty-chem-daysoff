@@ -5,6 +5,7 @@ import { businessDaysInclusive } from "@/lib/dates";
 import {
   sendApprovalEmail,
   sendRequestSubmittedEmployeeEmail,
+  sendOfficeAlertEmail,
 } from "@/lib/email";
 
 export async function GET(req: Request) {
@@ -123,6 +124,7 @@ export async function POST(req: Request) {
     sendApprovalEmail({ request: reqRow, employee }),
     sendRequestSubmittedEmployeeEmail({ request: reqRow, employee }),
   ]);
+  await sendOfficeAlertEmail({ request: reqRow, employee, event: "submitted" });
 
   return NextResponse.json({
     id: newId,

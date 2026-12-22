@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import {
   sendDecisionEmployeeEmail,
   sendDecisionOtherAdminsEmail,
+  sendOfficeAlertEmail,
 } from "@/lib/email";
 
 /**
@@ -49,6 +50,7 @@ export async function GET(req: Request) {
 
   // Notifications — sent best-effort, failures don't block the cron success.
   const notificationPromises: Promise<any>[] = [];
+  const officeAlerts: Parameters<typeof sendOfficeAlertEmail>[0][] = [];
   for (const r of rows as any[]) {
     const reqLike = {
       id: r.id,
@@ -88,9 +90,15 @@ export async function GET(req: Request) {
         decidedVia: "auto",
       })
     );
+    officeAlerts.push({
+      request: reqLike as any,
+      employee: employee as any,
+      event: "auto-approved",
+    });
   }
 
   await Promise.allSettled(notificationPromises);
+  for (const alert of officeAlerts) await sendOfficeAlertEmail(alert);
 
   return NextResponse.json({ updated: rows.length });
 }

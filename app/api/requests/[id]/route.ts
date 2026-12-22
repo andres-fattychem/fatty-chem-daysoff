@@ -4,6 +4,7 @@ import { isAdmin } from "@/lib/auth";
 import {
   sendDecisionEmployeeEmail,
   sendDecisionOtherAdminsEmail,
+  sendOfficeAlertEmail,
 } from "@/lib/email";
 
 // PATCH: in-app approve/reject/cancel by logged-in admin
@@ -67,6 +68,11 @@ export async function PATCH(
           decidedVia: "in-app",
         }),
       ]);
+      await sendOfficeAlertEmail({
+        request: updatedReq,
+        employee,
+        event: status === "confirmed" ? "approved" : "rejected",
+      });
     }
   }
 

@@ -385,3 +385,105 @@ No action needed.`;
     return { ok: false, error: err?.message || "Send failed" };
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────
+// 5. Office inbox FYI — always sent, on every new request and every decision
+// ─────────────────────────────────────────────────────────────────────────
+
+/** Addresses that ALWAYS get a copy of request + decision alerts. These are
+ * FYI only: no approve/reject links, because the inbox may be shared. To let
+ * someone approve by email, add them to APPROVER_EMAIL instead. */
+const ALWAYS_NOTIFY = ["info@fatty-chem.com"];
+
+/** Call this AFTER the other emails have finished, not in parallel with them,
+ * so it can't push them over Resend's per-second rate limit. */
+export async function sendOfficeAlertEmail(opts: {
+  request: Request;
+  employee: Employee;
+  event: "submitted" | "approved" | "rejected" | "auto-approved";
+}): Promise<{ ok: boolean; error?: string }> {
+  const { apiKey, from, appUrl, error } = envOrError();
+  if (error) {
+    console.error("[office alert]", error);
+    return { ok: false, error };
+  }
+
+  const { request, employee, event } = opts;
+  const info = {
+    submitted: {
+      heading: "New time-off request",
+      sentence: "has a new time-off request, pending approval.",
+      label: "requested",
+      status: "Pending approval",
+      colors: ["#FFF7ED", "#F1A02A", "#7A4810"],
+    },
+    approved: {
+      heading: "Time-off request approved",
+      sentence: "had their time-off request approved.",
+      label: "approved",
+      status: "Confirmed",
+      colors: ["#ECFDF5", "#10B981", "#065F46"],
+    },
+    rejected: {
+      heading: "Time-off request declined",
+      sentence: "had their time-off request declined.",
+      label: "declined",
+      status: "Rejected",
+      colors: ["#FEF2F2", "#DC2626", "#7F1D1D"],
+    },
+    "auto-approved": {
+      heading: "Time-off request confirmed automatically",
+      sentence:
+        "had their time-off request confirmed automatically because the date arrived without a decision.",
+      label: "auto-approved",
+      status: "Confirmed (auto)",
+      colors: ["#ECFDF5", "#10B981", "#065F46"],
+    },
+  }[event];
+  const [bg, border, color] = info.colors;
+
+  const body = `<tr><td style="padding:28px;">
+    <h1 style="margin:0 0 6px; font-size:18px; color:#0A0A0A; font-weight:600;">${info.heading}</h1>
+    <p style="margin:0 0 20px; font-size:14px; color:#4b5563; line-height:1.6;">${escapeHtml(employee.full_name)} ${info.sentence}</p>
+    ${renderDetailsTable(request, employee)}
+    ${request.created_by ? `<p style="margin:-12px 0 20px; font-size:12px; color:#9ca3af;">Requested by ${escapeHtml(request.created_by)}</p>` : ""}
+    <div style="padding:12px 14px; background:${bg}; border-left:3px solid ${border}; border-radius:4px; font-size:13px; color:${color}; line-height:1.5;">
+      <strong>Status: ${info.status}.</strong> This message is FYI only.
+    </div>
+    <p style="margin:18px 0 0;"><a href="${appUrl}" style="color:#ED9221; font-size:13px; font-weight:500;">Open the full schedule →</a></p>
+  </td></tr>`;
+  const message = {
+    from: from!,
+    to: ALWAYS_NOTIFY,
+    subject: `[Days Off · FYI] ${employee.full_name} — ${info.label} ${dateRange(request)}`,
+    html: renderEmailShell({ bodyHtml: body, appUrl: appUrl! }),
+    text: `FATTYCHEM · DAYS OFF
+
+FYI: ${employee.full_name} ${info.sentence}
+
+Type:   ${LEAVE_LABEL[request.leave_type] || request.leave_type}
+Dates:  ${dateRange(request)}
+Days:   ${request.days_count}
+${request.reason ? `Reason: ${request.reason}\n` : ""}Status: ${info.status}
+
+No action needed.`,
+  };
+
+  // Resend reports most failures in the returned `error` instead of throwing.
+  const resend = new Resend(apiKey!);
+  let lastError = "Send failed";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 1100));
+    try {
+      const result = await resend.emails.send(message);
+      if (!result.error) return { ok: true };
+      lastError = result.error.message;
+      if (result.error.name !== "rate_limit_exceeded") break;
+    } catch (err: any) {
+      lastError = err?.message || "Send failed";
+      break;
+    }
+  }
+  console.error("[office alert]", lastError);
+  return { ok: false, error: lastError };
+}

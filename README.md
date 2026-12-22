@@ -150,6 +150,9 @@ Share the Vercel URL and the admin password with your office admins. They can bo
 | Request rejected | The employee | `Your time-off request was not approved — [dates]` |
 | Decision made by one admin | The other admins | `[Days Off · FYI] [name] — approved/rejected [dates]` |
 | Auto-confirmed by cron | The employee + all admins | Employee gets "confirmed" email; admins get FYI |
+| Any of the above | `info@fatty-chem.com` (always) | `[Days Off · FYI] [name] — requested/approved/declined/auto-approved [dates]` |
+
+The always-notified address is FYI only (no Approve / Reject buttons). It is set in `ALWAYS_NOTIFY` in `lib/email.ts`.
 
 Employee notifications are skipped silently if the employee record has no email address — add their email on the Employees page to enable them.
 

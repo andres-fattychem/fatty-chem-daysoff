@@ -5,6 +5,7 @@ import { FattyChemMark } from "@/components/Logo";
 import {
   sendDecisionEmployeeEmail,
   sendDecisionOtherAdminsEmail,
+  sendOfficeAlertEmail,
 } from "@/lib/email";
 
 type Search = { token?: string };
@@ -101,6 +102,11 @@ export default async function DecisionPage({
           decidedVia: "email",
         }),
       ]);
+      await sendOfficeAlertEmail({
+        request: updatedReq,
+        employee,
+        event: act === "approve" ? "approved" : "rejected",
+      });
     }
 
     return Result({
